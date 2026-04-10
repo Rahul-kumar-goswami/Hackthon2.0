@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sakchi Market Delivery | FreshChain AI</title>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+
+    <style>
+        :root {
+            --fc-primary: #10b981;
+            --fc-dark: #064e3b;
+            --fc-accent: #fbbf24;
+            --glass: rgba(255, 255, 255, 0.95);
+        }
+
+        body { margin: 0; font-family: 'Inter', sans-serif; height: 100vh; background: #eee; overflow: hidden; }
+        #map { position: absolute; top: 0; bottom: 0; width: 100%; z-index: 1; }
+
+        .ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 10;
+            display: flex; flex-direction: column; justify-content: space-between; padding: 15px;
+        }
+
+        .card { pointer-events: auto; background: var(--glass); border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); border: 1px solid rgba(0,0,0,0.05); }
+
+        .top-bar { padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; max-width: 450px; margin: 0 auto; }
+        .logo { font-weight: 700; color: var(--fc-dark); display: flex; align-items: center; gap: 8px; }
+        
+        .dashboard { max-width: 450px; width: 100%; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+
+        .rider-panel { display: flex; align-items: center; gap: 15px; background: #f0fdf4; padding: 12px; border-radius: 15px; }
+        .rider-img { width: 50px; height: 50px; border-radius: 12px; background: var(--fc-primary); color: white; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+
+        .stats-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+        .stat-box { background: #f9fafb; padding: 10px; border-radius: 12px; text-align: center; }
+        .stat-label { font-size: 10px; text-transform: uppercase; color: #6b7280; font-weight: 700; }
+        .stat-value { font-size: 14px; font-weight: 700; color: var(--fc-dark); display: block; }
+
+        .location-info { border-top: 1px solid #eee; padding-top: 10px; font-size: 12px; }
+        .loc-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+
+        .leaflet-routing-container { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<div class="ui-layer">
+    <div class="card top-bar">
+        <div class="logo"><i class="fas fa-leaf"></i> FreshChain AI</div>
+        <div style="color: #10b981; font-size: 12px; font-weight: 700;">
+            <i class="fas fa-motorcycle fa-beat"></i> LIVE FROM SAKCHI
+        </div>
+    </div>
+
+    <div class="card dashboard">
+        <div class="rider-panel">
+            <div class="rider-img"><i class="fas fa-person-biking"></i></div>
+            <div>
+                <b id="status-text">Rider at Your Location</b>
+                <p style="margin:0; font-size: 12px; color: #666;">Pickup from Current Location Done</p>
+            </div>
+        </div>
+
+        <div class="stats-row">
+            <div class="stat-box">
+                <span class="stat-label">ETA</span>
+                <span class="stat-value" id="eta-text">-- mins</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">Distance</span>
+                <span class="stat-value" id="dist-text">-- km</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">Pickup</span>
+                <span class="stat-value" style="color: #fbbf24;">Current</span>
+            </div>
+        </div>
+
+        <div class="location-info">
+            <div><span class="loc-dot" style="background:#fbbf24"></span> <b>Pickup:</b> Your Current Location</div>
+            <div style="margin-top:5px;"><span class="loc-dot" style="background:#10b981"></span> <b>Drop:</b> Sakchi Veg Market, Jamshedpur</div>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+<script>
+    let map, riderMarker, routingControl;
+    
+    // Sakchi Market Coordinates
+    const SAKCHI_LAT = 22.8015;
+    const SAKCHI_LNG = 86.2029;
+
+    function initMap(userLat, userLng) {
+        // Initialize map centered between User and Sakchi
+        map = L.map('map', { zoomControl: false, attributionControl: false }).setView([userLat, userLng], 14);
+        
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png').addTo(map);
+
+        const pickupLoc = L.latLng(userLat, userLng);
+        const dropLoc = L.latLng(SAKCHI_LAT, SAKCHI_LNG);
+
+        // Add static markers
+        L.marker(pickupLoc, { icon: createIcon('#fbbf24', 'fa-location-dot') }).addTo(map).bindPopup("Pickup: Current Location");
+        L.marker(dropLoc, { icon: createIcon('#10b981', 'fa-shop') }).addTo(map).bindPopup("Drop: Sakchi Veg Market");
+
+        drawRoute(pickupLoc, dropLoc);
+    }
+
+    function drawRoute(start, end) {
+        routingControl = L.Routing.control({
+            waypoints: [start, end],
+            routeWhileDragging: false,
+            draggableWaypoints: false,
+            addWaypoints: false,
+            createMarker: () => null,
+            lineOptions: { styles: [{ color: '#10b981', weight: 7, opacity: 0.7 }] }
+        }).addTo(map);
+
+        routingControl.on('routesfound', function(e) {
+            const route = e.routes[0];
+            const summary = route.summary;
+            
+            document.getElementById('dist-text').innerText = (summary.totalDistance/1000).toFixed(1) + " km";
+            document.getElementById('eta-text').innerText = Math.round(summary.totalTime/60 + 1) + " mins";
+            
+            map.fitBounds(L.latLngBounds([start, end]), { padding: [100, 100] });
+            
+            simulateRider(route.coordinates);
+        });
+    }
+
+    function createIcon(color, icon) {
+        return L.divIcon({
+            html: `<div style="background:${color}; width:35px; height:35px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:white; border:3px solid white; box-shadow: 0 4px 12px rgba(0,0,0,0.3);"><i class="fas ${icon}" style="font-size:14px;"></i></div>`,
+            className: '', iconSize: [35, 35]
+        });
+    }
+
+    function simulateRider(coords) {
+        let i = 0;
+        const riderIcon = L.divIcon({
+            html: `<div style="background:#064e3b; width:45px; height:45px; border-radius:15px; display:flex; align-items:center; justify-content:center; color:white; border:3px solid white; box-shadow: 0 5px 15px rgba(0,0,0,0.4); transform: rotate(0deg);"><i class="fas fa-motorcycle"></i></div>`,
+            className: '', iconSize: [45, 45]
+        });
+
+        riderMarker = L.marker(coords[0], { icon: riderIcon }).addTo(map);
+
+        const interval = setInterval(() => {
+            if (i >= coords.length - 1) {
+                clearInterval(interval);
+                document.getElementById('status-text').innerText = "Rider Arrived at Sakchi!";
+                document.getElementById('eta-text').innerText = "0 mins";
+                return;
+            }
+            i++;
+            riderMarker.setLatLng(coords[i]);
+            
+            if (i % 8 === 0) map.panTo(coords[i], { animate: true });
+
+            if (i > coords.length / 2) {
+                document.getElementById('status-text').innerText = "Rider heading towards Sakchi";
+            }
+            if (i > (coords.length * 0.8)) {
+                document.getElementById('status-text').innerText = "Rider is almost at the market!";
+            }
+        }, 800); 
+    }
+
+    window.onload = () => {
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                (pos) => initMap(pos.coords.latitude, pos.coords.longitude),
+                () => initMap(22.7925, 86.1843) // Fallback to Bistupur if GPS denied
+            );
+        } else {
+            initMap(22.7925, 86.1843);
+        }
+    };
+</script>
+
+</body>
+</html>

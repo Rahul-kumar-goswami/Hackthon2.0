@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>FreshChain Pro Geotag Camera</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        :root {
+            --accent: #00d4ff;
+            --bg: #0a0a1a;
+            --glass: rgba(255, 255, 255, 0.1);
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            background-image: radial-gradient(circle at top right, #1a1a4f, #0a0a1a);
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            color: white;
+            text-align: center;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        h1 {
+            margin: 20px 0;
+            font-weight: 300;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            font-size: 1.5rem;
+            color: var(--accent);
+        }
+
+        .container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .camera-card {
+            background: var(--glass);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 15px;
+            border-radius: 30px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            width: 700px;
+            max-width: 95%;
+            position: relative;
+        }
+
+        video {
+            width: 100%;
+            height: 450px;
+            border-radius: 20px;
+            background: #000;
+            object-fit: cover;
+            box-shadow: inset 0 0 20px rgba(0,0,0,1);
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 12px 25px;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: white;
+            background: var(--glass);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .btn:hover {
+            transform: translateY(-3px);
+            background: rgba(255, 255, 255, 0.2);
+            border-color: var(--accent);
+        }
+
+        .btn-capture {
+            background: var(--accent) !important;
+            color: #000 !important;
+            box-shadow: 0 10px 20px rgba(0, 212, 255, 0.3);
+        }
+
+        .btn-off {
+            background: #ff4757 !important;
+        }
+
+        #status {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #aaa;
+            min-height: 20px;
+        }
+
+        /* Power State for Off */
+        .power-screen {
+            display: none;
+            text-align: center;
+        }
+
+        .power-btn {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            background: var(--glass);
+            border: 2px solid var(--accent);
+            color: var(--accent);
+            font-size: 40px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 20px;
+            transition: all 0.3s;
+        }
+
+        .power-btn:hover {
+            background: var(--accent);
+            color: #000;
+            box-shadow: 0 0 30px var(--accent);
+        }
+
+        /* Thumbnail */
+        #preview-container {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            width: 110px;
+            height: 110px;
+            border: 3px solid var(--accent);
+            border-radius: 18px;
+            overflow: hidden;
+            display: none;
+            cursor: pointer;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+            z-index: 100;
+            animation: slideIn 0.5s ease;
+        }
+
+        @keyframes slideIn { from { transform: translateX(150px); } to { transform: translateX(0); } }
+
+        #preview-thumb { width: 100%; height: 100%; object-fit: cover; }
+
+        /* Modal */
+        #modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            backdrop-filter: blur(10px);
+        }
+
+        #modal-img {
+            max-width: 90%;
+            max-height: 80%;
+            border-radius: 20px;
+            border: 2px solid rgba(255,255,255,0.1);
+        }
+
+        #close-btn {
+            position: absolute;
+            top: 30px;
+            right: 30px;
+            background: rgba(255,255,255,0.1);
+            color: white;
+            font-size: 24px;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            border: none;
+            cursor: pointer;
+        }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<h1>FreshChain <span style="font-weight:800">PRO</span></h1>
+
+<div class="container">
+    <!-- Camera is OFF Screen -->
+    <div id="off-screen" class="power-screen">
+        <button class="power-btn" onclick="startCamera()">⏻</button>
+        <p>Camera System Offline</p>
+    </div>
+
+    <!-- Camera is ON Card -->
+    <div id="camera-ui" class="camera-card">
+        <video id="video" autoplay playsinline></video>
+        <canvas id="canvas" style="display:none;"></canvas>
+
+        <div class="controls">
+            <button class="btn" onclick="switchCamera()">🔄 Flip</button>
+            <button class="btn" onclick="toggleFlash()">⚡ Flash</button>
+            <button class="btn btn-capture" onclick="capturePhoto()">📸 Capture</button>
+            <button class="btn btn-off" onclick="stopCamera()">🛑 Off</button>
+        </div>
+
+        <p id="status">Initializing system...</p>
+    </div>
+</div>
+
+<!-- Bottom Right Thumbnail -->
+<div id="preview-container" onclick="openFullPreview()">
+    <img id="preview-thumb" alt="Thumbnail">
+</div>
+
+<!-- Full Screen Modal -->
+<div id="modal">
+    <button id="close-btn" onclick="closeFullPreview()">✕</button>
+    <img id="modal-img">
+</div>
+
+<script src="/static/camera.js"></script>
+</body>
+</html>
